@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Summit Portable Buildings — Monthly Margin Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --red: #dc2626;
+    --amber: #d97706;
+    --green: #16a34a;
+    --blue: #2563eb;
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --border: #e2e8f0;
+    --text: #1e293b;
+    --muted: #64748b;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+
+  .header { background: #1e293b; color: white; padding: 24px 32px; }
+  .header h1 { font-size: 22px; font-weight: 600; }
+  .header p { color: #94a3b8; font-size: 14px; margin-top: 4px; }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+
+  .scorecard { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .score-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
+  .score-card .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+  .score-card .value { font-size: 28px; font-weight: 700; margin-top: 4px; }
+  .score-card .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .score-card.danger .value { color: var(--red); }
+  .score-card.warning .value { color: var(--amber); }
+  .score-card.good .value { color: var(--green); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 24px; }
+  .card h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; color: var(--text); }
+
+  /* Data entry table */
+  .entry-table { width: 100%; border-collapse: collapse; }
+  .entry-table th { text-align: left; padding: 8px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; border-bottom: 2px solid var(--border); }
+  .entry-table th.r { text-align: right; }
+  .entry-table td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+  .entry-table td.label-cell { font-size: 13px; padding-left: 12px; }
+  .entry-table td.label-cell.indent { padding-left: 28px; color: var(--text); }
+  .entry-table tr.section-header td { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding-top: 16px; padding-bottom: 6px; border-bottom: 1px solid var(--border); background: none; }
+  .entry-table tr.subtotal-row td { font-weight: 700; background: #f8fafc; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .entry-table tr.total-row td { font-weight: 700; background: #f1f5f9; border-top: 2px solid var(--text); border-bottom: 2px solid var(--text); }
+  .entry-table tr.gp-row td { font-weight: 700; }
+  .entry-table tr.gp-row.positive td { color: var(--green); }
+  .entry-table tr.gp-row.negative td { color: var(--red); }
+
+  .dual-input { display: flex; align-items: center; justify-content: flex-end; gap: 0; }
+  .dual-input input { width: 80px; padding: 5px 8px; border: 1px solid var(--border); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; background: white; transition: border-color 0.15s, background 0.15s; }
+  .dual-input input:focus { outline: none; border-color: var(--blue); background: #eff6ff; z-index: 1; }
+  .dual-input input.pct-input { border-radius: 6px 0 0 6px; border-right: none; width: 70px; }
+  .dual-input input.amt-input { border-radius: 0 6px 6px 0; width: 95px; }
+  .dual-input .sep { background: var(--border); color: var(--muted); font-size: 11px; padding: 5px 6px; border: 1px solid var(--border); font-weight: 600; user-select: none; line-height: 1.4; }
+
+  .computed-val { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; padding-right: 4px; }
+  .computed-pct { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); padding-right: 4px; }
+  .negative { color: var(--red) !important; }
+
+  .rev-input-wrap { display: flex; align-items: center; gap: 8px; }
+  .rev-input-wrap input { width: 180px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 16px; font-weight: 600; text-align: right; }
+  .rev-input-wrap input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+  .rev-input-wrap .dollar { font-size: 16px; font-weight: 600; color: var(--muted); }
+
+  .mode-toggle { display: flex; gap: 0; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; width: fit-content; }
+  .mode-toggle button { padding: 6px 14px; font-size: 12px; font-weight: 600; border: none; cursor: pointer; background: white; color: var(--muted); transition: all 0.15s; }
+  .mode-toggle button.active { background: var(--blue); color: white; }
+
+  .month-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 16px; }
+  .month-tab { padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: white; transition: all 0.15s; }
+  .month-tab.active { background: var(--blue); color: white; border-color: var(--blue); }
+  .month-tab:hover:not(.active) { background: #f1f5f9; }
+
+  button { padding: 8px 20px; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); transition: all 0.15s; }
+  .btn-primary { background: var(--blue); color: white; border-color: var(--blue); }
+  .btn-primary:hover { background: #1d4ed8; }
+  .btn-danger { background: white; color: var(--red); border-color: var(--red); font-size: 12px; padding: 4px 10px; }
+  .btn-danger:hover { background: #fef2f2; }
+  .btn-secondary { background: white; color: var(--text); }
+  .btn-secondary:hover { background: #f1f5f9; }
+
+  .chart-container { position: relative; height: 300px; }
+
+  .target-band { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 12px 16px; margin-top: 12px; font-size: 13px; }
+  .target-band strong { color: var(--green); }
+
+  .actions { display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end; }
+
+  .waterfall-bar { display: flex; align-items: center; margin: 4px 0; }
+  .waterfall-label { width: 180px; font-size: 12px; flex-shrink: 0; }
+  .waterfall-track { flex: 1; height: 24px; position: relative; }
+  .waterfall-fill { height: 100%; border-radius: 3px; position: absolute; }
+  .waterfall-val { font-size: 12px; font-weight: 600; margin-left: 8px; white-space: nowrap; }
+
+  table.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.data-table th { text-align: left; padding: 8px 12px; border-bottom: 2px solid var(--border); font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+  table.data-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.data-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  table.data-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.data-table tr.total td { font-weight: 700; border-top: 2px solid var(--text); border-bottom: 2px solid var(--text); }
+  table.data-table tr.subtotal td { font-weight: 600; background: #f1f5f9; }
+
+  .helper-text { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+
+  /* Print report header — hidden on screen */
+  .print-header { display: none; }
+  .print-chart-img { display: none; }
+  .print-only { display: none; }
+
+  @media print {
+    .no-print { display: none !important; }
+    .print-only { display: block !important; }
+    .print-header { display: block !important; margin-bottom: 24px; }
+    .print-header h1 { font-size: 20px; font-weight: 700; margin: 0; }
+    .print-header .print-meta { font-size: 12px; color: #64748b; margin-top: 4px; }
+    .print-header .print-divider { border: none; border-top: 2px solid #1e293b; margin: 12px 0 0; }
+
+    body { background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 11px; }
+    .header { display: none; }
+    .container { max-width: 100%; padding: 0; }
+
+    .scorecard { grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    .score-card { padding: 12px; border: 1px solid #ccc; }
+    .score-card .value { font-size: 22px; }
+
+    .card { border: none; padding: 16px 0; box-shadow: none; break-inside: avoid; }
+    .card h2 { font-size: 13px; margin-bottom: 8px; }
+    .grid-2 { gap: 16px; margin-bottom: 16px; }
+
+    /* Convert canvas charts to images for print */
+    .chart-container canvas { display: none !important; }
+    .print-chart-img { display: block !important; width: 100%; max-height: 250px; object-fit: contain; }
+
+    .target-band { padding: 8px 12px; font-size: 11px; }
+
+    table.data-table { font-size: 11px; }
+    table.data-table th { padding: 4px 8px; }
+    table.data-table td { padding: 4px 8px; }
+
+    .waterfall-bar { margin: 2px 0; }
+    .waterfall-label { font-size: 11px; width: 150px; }
+    .waterfall-val { font-size: 11px; }
+
+    /* Page breaks */
+    .page-break-before { break-before: page; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Summit Portable Buildings — Monthly Margin Tracker</h1>
+  <p>Track COGS %, gross margin, and path to profitability</p>
+</div>
+
+<div class="container">
+
+  <!-- Print-only report header -->
+  <div class="print-header">
+    <h1 id="printTitle">Summit Portable Buildings — Monthly P&L Report</h1>
+    <div class="print-meta" id="printMeta">Generated on <span id="printDate"></span></div>
+    <hr class="print-divider">
+  </div>
+
+  <!-- PDF Export button -->
+  <div class="no-print" style="display:flex;justify-content:flex-end;margin-bottom:16px;">
+    <button class="btn-primary" onclick="exportPDF()" style="display:flex;align-items:center;gap:6px;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+      Export PDF
+    </button>
+  </div>
+
+  <!-- Scorecard -->
+  <div class="scorecard" id="scorecard"></div>
+
+  <!-- Data Entry -->
+  <div class="card no-print" style="margin-bottom: 24px;">
+    <h2>Enter Monthly Data</h2>
+    <div class="month-tabs" id="monthTabs"></div>
+    <div class="helper-text">Set revenue first, then adjust each line by <strong>% of revenue</strong> or <strong>dollar amount</strong> — editing either updates the other.</div>
+    <div class="mode-toggle" id="modeToggle"></div>
+    <div id="dataEntry"></div>
+  </div>
+
+  <!-- Charts -->
+  <div class="grid-2">
+    <div class="card">
+      <h2>Revenue vs. COGS vs. Gross Profit</h2>
+      <div class="chart-container"><canvas id="revenueChart"></canvas><img class="print-chart-img" id="revenueChartImg"></div>
+    </div>
+    <div class="card">
+      <h2>COGS % Trend (Target: under 65%)</h2>
+      <div class="chart-container"><canvas id="cogsChart"></canvas><img class="print-chart-img" id="cogsChartImg"></div>
+      <div class="target-band">
+        <strong>Break-even:</strong> 75% COGS &nbsp;|&nbsp; <strong>Target:</strong> 60-65% COGS &nbsp;|&nbsp; <strong>Healthy:</strong> under 60%
+      </div>
+    </div>
+  </div>
+
+  <!-- Waterfall + COGS Breakdown -->
+  <div class="grid-2" style="margin-top: 24px;">
+    <div class="card">
+      <h2>Where the Money Goes (Selected Month)</h2>
+      <div id="waterfall"></div>
+    </div>
+    <div class="card">
+      <h2>COGS Breakdown (Selected Month)</h2>
+      <div class="chart-container"><canvas id="cogsBreakdown"></canvas><img class="print-chart-img" id="cogsBreakdownImg"></div>
+    </div>
+  </div>
+
+  <!-- Scenario Modeler -->
+  <div class="card page-break-before" style="margin-top: 24px;">
+    <h2>Margin Scenario Modeler</h2>
+    <p style="font-size: 13px; color: var(--muted); margin-bottom: 16px;">See what happens at different revenue and COGS levels with current fixed expenses.</p>
+    <div id="scenarioTable"></div>
+  </div>
+
+  <!-- Full P&L -->
+  <div class="card" style="margin-top: 24px;">
+    <h2>Monthly P&L Detail</h2>
+    <div style="overflow-x: auto;">
+      <table class="data-table" id="plTable"></table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── Constants ──
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+const cogsFields = [
+  ['materials', 'Materials'],
+  ['mfgLabor', 'Manufacturing Labor'],
+  ['buildings', 'Buildings (Purchased)'],
+  ['inventoryAdj', 'Inventory Adjustments'],
+  ['delivery', 'Delivery']
+];
+const expFields = [
+  ['ownerPay', "Owner's Pay"],
+  ['vehicleEquip', 'Vehicle & Equipment'],
+  ['salesMarketing', 'Sales & Marketing'],
+  ['profServices', 'Professional Services'],
+  ['office', 'Office Expenses'],
+  ['shop', 'Shop Expenses'],
+  ['occupancy', 'Occupancy'],
+  ['interest', 'Interest Paid'],
+  ['banking', 'Banking'],
+  ['empBenefits', 'Employee Benefits'],
+  ['payroll', 'Payroll Expenses'],
+  ['uncategorized', 'Uncategorized']
+];
+
+function emptyMonth() {
+  const cogs = {}; cogsFields.forEach(([k]) => cogs[k] = 0);
+  const expenses = {}; expFields.forEach(([k]) => expenses[k] = 0);
+  return { revenue: 0, cogs, expenses, otherIncome: 0, otherExpenses: 0 };
+}
+
+// ── Data Store ──
+let data = JSON.parse(localStorage.getItem('summit_pl_v2') || 'null') || { year: 2026, months: {} };
+
+// Seed January 2026
+if (!data.months['Jan']) {
+  data.months['Jan'] = {
+    revenue: 45802.89,
+    cogs: { materials: 17588.63, mfgLabor: 9481.25, buildings: 6120.85, inventoryAdj: 4604.00, delivery: 1665.00 },
+    expenses: {
+      ownerPay: 10384.62, vehicleEquip: 6905.07, salesMarketing: 6105.13,
+      profServices: 3139.76, office: 2048.32, shop: 1311.04, occupancy: 1097.52,
+      interest: 903.48, banking: 407.21, empBenefits: 289.01, payroll: 145.00, uncategorized: 105.00
+    },
+    otherIncome: 749.15, otherExpenses: 179.07
+  };
+}
+
+let selectedMonth = Object.keys(data.months)[0] || 'Jan';
+// Revenue change mode: 'keep_dollars' (default) or 'keep_percents'
+let revChangeMode = 'keep_dollars';
+
+function save() { localStorage.setItem('summit_pl_v2', JSON.stringify(data)); }
+
+function calc(m) {
+  if (!m) return null;
+  const totalCOGS = Object.values(m.cogs).reduce((a, b) => a + b, 0);
+  const totalExp = Object.values(m.expenses).reduce((a, b) => a + b, 0);
+  const gp = m.revenue - totalCOGS;
+  const noi = gp - totalExp;
+  const netOther = (m.otherIncome || 0) - (m.otherExpenses || 0);
+  const netIncome = noi + netOther;
+  const cogsPct = m.revenue > 0 ? (totalCOGS / m.revenue * 100) : 0;
+  const gpPct = m.revenue > 0 ? (gp / m.revenue * 100) : 0;
+  return { totalCOGS, totalExp, gp, gpPct, noi, netOther, netIncome, cogsPct };
+}
+
+function pctOf(amt, rev) { return rev > 0 ? (amt / rev * 100) : 0; }
+function fmt(n) {
+  if (n === undefined || n === null) return '$0';
+  const neg = n < 0; const abs = Math.abs(n);
+  const str = abs >= 1000 ? '$' + abs.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '$' + abs.toFixed(0);
+  return neg ? '-' + str : str;
+}
+function fmtPct(n) { return n.toFixed(1) + '%'; }
+
+// ── Scorecard ──
+function renderScorecard() {
+  const m = data.months[selectedMonth]; if (!m) return;
+  const c = calc(m);
+  const cogsClass = c.cogsPct > 75 ? 'danger' : c.cogsPct > 65 ? 'warning' : 'good';
+  const gpClass = c.gpPct < 20 ? 'danger' : c.gpPct < 35 ? 'warning' : 'good';
+  const netClass = c.netIncome < 0 ? 'danger' : c.netIncome < 5000 ? 'warning' : 'good';
+  const activeMonths = Object.keys(data.months).length;
+  const totalRev = Object.values(data.months).reduce((a, m) => a + m.revenue, 0);
+  const annualized = activeMonths > 0 ? (totalRev / activeMonths) * 12 : 0;
+  document.getElementById('scorecard').innerHTML = `
+    <div class="score-card"><div class="label">Revenue (${selectedMonth})</div><div class="value">${fmt(m.revenue)}</div><div class="sub">Annualized: ${fmt(annualized)}</div></div>
+    <div class="score-card ${cogsClass}"><div class="label">COGS %</div><div class="value">${fmtPct(c.cogsPct)}</div><div class="sub">Target: under 65%</div></div>
+    <div class="score-card ${gpClass}"><div class="label">Gross Margin</div><div class="value">${fmtPct(c.gpPct)}</div><div class="sub">Target: 35-40%</div></div>
+    <div class="score-card ${netClass}"><div class="label">Net Income</div><div class="value">${fmt(c.netIncome)}</div><div class="sub">${c.netIncome < 0 ? 'Operating at a loss' : 'Profitable'}</div></div>
+  `;
+}
+
+// ── Month Tabs ──
+function renderMonthTabs() {
+  const el = document.getElementById('monthTabs');
+  let html = '';
+  for (const mo of MONTHS) {
+    const has = data.months[mo];
+    const cls = mo === selectedMonth ? 'active' : '';
+    html += `<div class="month-tab ${cls}" onclick="selectMonth('${mo}')">${mo}${has ? '' : ' +'}</div>`;
+  }
+  el.innerHTML = html;
+}
+
+function selectMonth(mo) {
+  if (!data.months[mo]) { data.months[mo] = emptyMonth(); save(); }
+  selectedMonth = mo;
+  renderAll();
+}
+
+// ── Mode Toggle ──
+function renderModeToggle() {
+  document.getElementById('modeToggle').innerHTML = `
+    <button class="${revChangeMode === 'keep_dollars' ? 'active' : ''}" onclick="setMode('keep_dollars')">When revenue changes: keep $ amounts</button>
+    <button class="${revChangeMode === 'keep_percents' ? 'active' : ''}" onclick="setMode('keep_percents')">When revenue changes: keep % splits</button>
+  `;
+}
+function setMode(mode) { revChangeMode = mode; renderModeToggle(); }
+
+// ── Data Entry Table (bidirectional % / $) ──
+function renderDataEntry() {
+  const m = data.months[selectedMonth]; if (!m) return;
+  const rev = m.revenue;
+  const c = calc(m);
+
+  let html = `
+  <table class="entry-table">
+    <thead><tr>
+      <th style="width:40%;">Line Item</th>
+      <th class="r" style="width:30%;">% of Revenue</th>
+      <th class="r" style="width:30%;">Amount</th>
+    </tr></thead>
+    <tbody>
+    <!-- Revenue -->
+    <tr>
+      <td class="label-cell" style="font-weight:700;font-size:14px;">Revenue</td>
+      <td></td>
+      <td>
+        <div class="rev-input-wrap" style="justify-content:flex-end;">
+          <span class="dollar">$</span>
+          <input type="number" step="0.01" value="${rev}" id="inp_rev"
+            oninput="onRevenueChange(this.value)">
+        </div>
+      </td>
+    </tr>
+    <tr><td class="label-cell" style="font-size:12px;color:var(--muted);">Other Income</td>
+      <td></td>
+      <td><div class="dual-input"><input class="amt-input" type="number" step="0.01" value="${m.otherIncome||0}" oninput="onOtherField('otherIncome',this.value)" style="border-radius:6px;width:95px;"></div></td>
+    </tr>
+    <tr><td class="label-cell" style="font-size:12px;color:var(--muted);">Other Expenses</td>
+      <td></td>
+      <td><div class="dual-input"><input class="amt-input" type="number" step="0.01" value="${m.otherExpenses||0}" oninput="onOtherField('otherExpenses',this.value)" style="border-radius:6px;width:95px;"></div></td>
+    </tr>
+
+    <!-- COGS Section -->
+    <tr class="section-header"><td colspan="3">Cost of Goods Sold</td></tr>`;
+
+  for (const [key, label] of cogsFields) {
+    const amt = m.cogs[key];
+    const pct = pctOf(amt, rev);
+    html += lineRow(label, pct, amt, `onCogsPct('${key}',this.value)`, `onCogsAmt('${key}',this.value)`, `cogs_pct_${key}`, `cogs_amt_${key}`);
+  }
+
+  // COGS subtotal
+  const cogsPct = pctOf(c.totalCOGS, rev);
+  html += `<tr class="subtotal-row">
+    <td class="label-cell">Total COGS</td>
+    <td class="computed-pct" id="comp_cogs_pct">${fmtPct(cogsPct)}</td>
+    <td class="computed-val" id="comp_cogs_amt">${fmt(c.totalCOGS)}</td>
+  </tr>`;
+
+  // Gross profit
+  const gpCls = c.gp >= 0 ? 'positive' : 'negative';
+  html += `<tr class="gp-row ${gpCls}" id="comp_gp_row">
+    <td class="label-cell">Gross Profit</td>
+    <td class="computed-pct" id="comp_gp_pct">${fmtPct(c.gpPct)}</td>
+    <td class="computed-val" id="comp_gp_amt">${fmt(c.gp)}</td>
+  </tr>`;
+
+  // Expenses section
+  html += '<tr class="section-header"><td colspan="3">Operating Expenses</td></tr>';
+
+  for (const [key, label] of expFields) {
+    const amt = m.expenses[key];
+    const pct = pctOf(amt, rev);
+    html += lineRow(label, pct, amt, `onExpPct('${key}',this.value)`, `onExpAmt('${key}',this.value)`, `exp_pct_${key}`, `exp_amt_${key}`);
+  }
+
+  // Expenses subtotal
+  const expPct = pctOf(c.totalExp, rev);
+  html += `<tr class="subtotal-row">
+    <td class="label-cell">Total Expenses</td>
+    <td class="computed-pct" id="comp_exp_pct">${fmtPct(expPct)}</td>
+    <td class="computed-val" id="comp_exp_amt">${fmt(c.totalExp)}</td>
+  </tr>`;
+
+  // Net operating income
+  const noiPct = pctOf(c.noi, rev);
+  const noiCls = c.noi < 0 ? 'negative' : '';
+  html += `<tr class="total-row" id="comp_noi_row">
+    <td class="label-cell">Net Operating Income</td>
+    <td class="computed-pct" id="comp_noi_pct">${fmtPct(noiPct)}</td>
+    <td class="computed-val" id="comp_noi_amt">${fmt(c.noi)}</td>
+  </tr>`;
+
+  // Net income (with other)
+  const niPct = pctOf(c.netIncome, rev);
+  const niCls = c.netIncome < 0 ? 'negative' : '';
+  html += `<tr class="total-row" id="comp_ni_row">
+    <td class="label-cell">Net Income</td>
+    <td class="computed-pct" id="comp_ni_pct">${fmtPct(niPct)}</td>
+    <td class="computed-val" id="comp_ni_amt">${fmt(c.netIncome)}</td>
+  </tr>`;
+
+  html += '</tbody></table>';
+
+  html += `<div class="actions">
+    <button class="btn-danger" onclick="deleteMonth('${selectedMonth}')">Delete ${selectedMonth}</button>
+    <button class="btn-secondary" onclick="exportCSV()">Export CSV</button>
+  </div>`;
+
+  document.getElementById('dataEntry').innerHTML = html;
+}
+
+function lineRow(label, pct, amt, pctHandler, amtHandler, pctId, amtId) {
+  return `<tr>
+    <td class="label-cell indent">${label}</td>
+    <td>
+      <div class="dual-input">
+        <input class="pct-input" type="number" step="0.1" value="${pct.toFixed(1)}" id="${pctId}" oninput="${pctHandler}">
+        <span class="sep">%</span>
+      </div>
+    </td>
+    <td>
+      <div class="dual-input">
+        <span class="sep">$</span>
+        <input class="amt-input" type="number" step="0.01" value="${amt.toFixed(2)}" id="${amtId}" oninput="${amtHandler}">
+      </div>
+    </td>
+  </tr>`;
+}
+
+// ── Input Handlers ──
+
+// Update computed cells (subtotals, GP, net) by ID — never re-renders the form
+function updateComputedCells() {
+  const m = data.months[selectedMonth]; if (!m) return;
+  const rev = m.revenue;
+  const c = calc(m);
+
+  function setText(id, text) { const el = document.getElementById(id); if (el) el.textContent = text; }
+  function setClass(id, cls) { const el = document.getElementById(id); if (el) el.className = cls; }
+
+  const cogsPct = pctOf(c.totalCOGS, rev);
+  setText('comp_cogs_pct', fmtPct(cogsPct));
+  setText('comp_cogs_amt', fmt(c.totalCOGS));
+  setClass('comp_cogs_pct', 'computed-pct' + (cogsPct > 75 ? ' negative' : ''));
+  setClass('comp_cogs_amt', 'computed-val' + (cogsPct > 75 ? ' negative' : ''));
+
+  setText('comp_gp_pct', fmtPct(c.gpPct));
+  setText('comp_gp_amt', fmt(c.gp));
+  const gpRow = document.getElementById('comp_gp_row');
+  if (gpRow) gpRow.className = 'gp-row ' + (c.gp >= 0 ? 'positive' : 'negative');
+
+  const expPct = pctOf(c.totalExp, rev);
+  setText('comp_exp_pct', fmtPct(expPct));
+  setText('comp_exp_amt', fmt(c.totalExp));
+
+  const noiPct = pctOf(c.noi, rev);
+  setText('comp_noi_pct', fmtPct(noiPct));
+  setText('comp_noi_amt', fmt(c.noi));
+  setClass('comp_noi_pct', 'computed-pct' + (c.noi < 0 ? ' negative' : ''));
+  setClass('comp_noi_amt', 'computed-val' + (c.noi < 0 ? ' negative' : ''));
+
+  const niPct = pctOf(c.netIncome, rev);
+  setText('comp_ni_pct', fmtPct(niPct));
+  setText('comp_ni_amt', fmt(c.netIncome));
+  setClass('comp_ni_pct', 'computed-pct' + (c.netIncome < 0 ? ' negative' : ''));
+  setClass('comp_ni_amt', 'computed-val' + (c.netIncome < 0 ? ' negative' : ''));
+}
+
+// Debounce heavy renders (charts, scenario table, P&L) but update computed cells immediately
+let heavyRenderTimeout = null;
+function onDataChange() {
+  save();
+  // Instant: update the subtotal/GP/net cells in the form
+  updateComputedCells();
+  // Instant: update the scorecard
+  renderScorecard();
+  // Debounced: update charts and tables (expensive)
+  clearTimeout(heavyRenderTimeout);
+  heavyRenderTimeout = setTimeout(() => {
+    renderCharts();
+    renderWaterfall();
+    renderScenarioTable();
+    renderPLTable();
+  }, 500);
+}
+
+function onRevenueChange(val) {
+  const m = data.months[selectedMonth];
+  const oldRev = m.revenue;
+  const newRev = parseFloat(val) || 0;
+
+  if (revChangeMode === 'keep_percents' && oldRev > 0 && newRev > 0) {
+    const ratio = newRev / oldRev;
+    for (const [key] of cogsFields) m.cogs[key] = m.cogs[key] * ratio;
+    for (const [key] of expFields) m.expenses[key] = m.expenses[key] * ratio;
+  }
+  m.revenue = newRev;
+
+  // Update all paired inputs (non-focused only) since revenue changed
+  for (const [key] of cogsFields) {
+    const pctEl = document.getElementById(`cogs_pct_${key}`);
+    const amtEl = document.getElementById(`cogs_amt_${key}`);
+    if (revChangeMode === 'keep_percents') {
+      if (amtEl && document.activeElement !== amtEl) amtEl.value = m.cogs[key].toFixed(2);
+    } else {
+      if (pctEl && document.activeElement !== pctEl) pctEl.value = pctOf(m.cogs[key], newRev).toFixed(1);
+    }
+  }
+  for (const [key] of expFields) {
+    const pctEl = document.getElementById(`exp_pct_${key}`);
+    const amtEl = document.getElementById(`exp_amt_${key}`);
+    if (revChangeMode === 'keep_percents') {
+      if (amtEl && document.activeElement !== amtEl) amtEl.value = m.expenses[key].toFixed(2);
+    } else {
+      if (pctEl && document.activeElement !== pctEl) pctEl.value = pctOf(m.expenses[key], newRev).toFixed(1);
+    }
+  }
+  onDataChange();
+}
+
+function onCogsPct(key, val) {
+  const m = data.months[selectedMonth];
+  const pct = parseFloat(val) || 0;
+  m.cogs[key] = m.revenue * (pct / 100);
+  const amtEl = document.getElementById(`cogs_amt_${key}`);
+  if (amtEl) amtEl.value = m.cogs[key].toFixed(2);
+  onDataChange();
+}
+
+function onCogsAmt(key, val) {
+  const m = data.months[selectedMonth];
+  m.cogs[key] = parseFloat(val) || 0;
+  const pctEl = document.getElementById(`cogs_pct_${key}`);
+  if (pctEl) pctEl.value = pctOf(m.cogs[key], m.revenue).toFixed(1);
+  onDataChange();
+}
+
+function onExpPct(key, val) {
+  const m = data.months[selectedMonth];
+  const pct = parseFloat(val) || 0;
+  m.expenses[key] = m.revenue * (pct / 100);
+  const amtEl = document.getElementById(`exp_amt_${key}`);
+  if (amtEl) amtEl.value = m.expenses[key].toFixed(2);
+  onDataChange();
+}
+
+function onExpAmt(key, val) {
+  const m = data.months[selectedMonth];
+  m.expenses[key] = parseFloat(val) || 0;
+  const pctEl = document.getElementById(`exp_pct_${key}`);
+  if (pctEl) pctEl.value = pctOf(m.expenses[key], m.revenue).toFixed(1);
+  onDataChange();
+}
+
+function onOtherField(field, val) {
+  data.months[selectedMonth][field] = parseFloat(val) || 0;
+  onDataChange();
+}
+
+function deleteMonth(mo) {
+  if (!confirm(`Delete ${mo} data?`)) return;
+  delete data.months[mo];
+  const keys = Object.keys(data.months);
+  selectedMonth = keys.length > 0 ? keys[keys.length - 1] : 'Jan';
+  if (keys.length === 0) { data.months['Jan'] = emptyMonth(); selectedMonth = 'Jan'; }
+  save(); renderAll();
+}
+
+// ── Charts ──
+let revenueChart, cogsChart, cogsBreakdownChart;
+
+function renderCharts() {
+  const orderedMonths = MONTHS.filter(m => data.months[m]);
+  const revenues = orderedMonths.map(m => data.months[m].revenue);
+  const cogsTotals = orderedMonths.map(m => calc(data.months[m]).totalCOGS);
+  const gps = orderedMonths.map(m => calc(data.months[m]).gp);
+  const cogsPcts = orderedMonths.map(m => calc(data.months[m]).cogsPct);
+
+  const ctx1 = document.getElementById('revenueChart').getContext('2d');
+  if (revenueChart) revenueChart.destroy();
+  revenueChart = new Chart(ctx1, {
+    type: 'bar',
+    data: {
+      labels: orderedMonths,
+      datasets: [
+        { label: 'Revenue', data: revenues, backgroundColor: '#3b82f6' },
+        { label: 'COGS', data: cogsTotals, backgroundColor: '#ef4444' },
+        { label: 'Gross Profit', data: gps, backgroundColor: gps.map(v => v >= 0 ? '#22c55e' : '#fca5a5') }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom' } },
+      scales: { y: { beginAtZero: true, ticks: { callback: v => '$' + (v / 1000).toFixed(0) + 'K' } } }
+    }
+  });
+
+  const ctx2 = document.getElementById('cogsChart').getContext('2d');
+  if (cogsChart) cogsChart.destroy();
+  cogsChart = new Chart(ctx2, {
+    type: 'line',
+    data: {
+      labels: orderedMonths,
+      datasets: [{
+        label: 'COGS %', data: cogsPcts,
+        borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)',
+        fill: true, tension: 0.3, pointRadius: 6,
+        pointBackgroundColor: cogsPcts.map(v => v > 75 ? '#dc2626' : v > 65 ? '#d97706' : '#16a34a')
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { min: 40, max: 100, ticks: { callback: v => v + '%' } } }
+    },
+    plugins: [{
+      id: 'targetLines',
+      afterDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        [
+          { val: 75, color: '#dc2626', label: 'Break-even (75%)' },
+          { val: 65, color: '#d97706', label: 'Target (65%)' },
+          { val: 60, color: '#16a34a', label: 'Healthy (60%)' }
+        ].forEach(line => {
+          const y = scales.y.getPixelForValue(line.val);
+          ctx.save(); ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = line.color; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(chartArea.left, y); ctx.lineTo(chartArea.right, y); ctx.stroke();
+          ctx.fillStyle = line.color; ctx.font = '11px sans-serif';
+          ctx.fillText(line.label, chartArea.right - 110, y - 5);
+          ctx.restore();
+        });
+      }
+    }]
+  });
+
+  const m = data.months[selectedMonth];
+  if (m) {
+    const ctx3 = document.getElementById('cogsBreakdown').getContext('2d');
+    if (cogsBreakdownChart) cogsBreakdownChart.destroy();
+    const cogsVals = cogsFields.map(f => m.cogs[f[0]]);
+    cogsBreakdownChart = new Chart(ctx3, {
+      type: 'doughnut',
+      data: {
+        labels: cogsFields.map(f => f[1]),
+        datasets: [{ data: cogsVals, backgroundColor: ['#3b82f6', '#8b5cf6', '#f59e0b', '#ef4444', '#6b7280'] }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { font: { size: 12 } } },
+          tooltip: { callbacks: { label: (ctx) => {
+            const total = cogsVals.reduce((a, b) => a + b, 0);
+            return `${ctx.label}: $${ctx.parsed.toLocaleString()} (${(ctx.parsed / total * 100).toFixed(1)}%)`;
+          }}}
+        }
+      }
+    });
+  }
+}
+
+// ── Waterfall ──
+function renderWaterfall() {
+  const m = data.months[selectedMonth]; if (!m) return;
+  const c = calc(m);
+  const maxVal = m.revenue || 1;
+  const items = [
+    { label: 'Revenue', value: m.revenue, color: '#3b82f6' },
+    { label: 'Materials', value: -m.cogs.materials, color: '#ef4444' },
+    { label: 'Mfg Labor', value: -m.cogs.mfgLabor, color: '#ef4444' },
+    { label: 'Buildings', value: -m.cogs.buildings, color: '#ef4444' },
+    { label: 'Inventory Adj', value: -m.cogs.inventoryAdj, color: '#f97316' },
+    { label: 'Delivery', value: -m.cogs.delivery, color: '#ef4444' },
+    { label: 'Gross Profit', value: c.gp, color: c.gp >= 0 ? '#22c55e' : '#dc2626', isSummary: true },
+    { label: "Owner's Pay", value: -m.expenses.ownerPay, color: '#8b5cf6' },
+    { label: 'Vehicle & Equip', value: -m.expenses.vehicleEquip, color: '#8b5cf6' },
+    { label: 'Sales & Mktg', value: -m.expenses.salesMarketing, color: '#8b5cf6' },
+    { label: 'All Other Exp', value: -(c.totalExp - m.expenses.ownerPay - m.expenses.vehicleEquip - m.expenses.salesMarketing), color: '#8b5cf6' },
+    { label: 'Net Income', value: c.netIncome, color: c.netIncome >= 0 ? '#22c55e' : '#dc2626', isSummary: true }
+  ];
+  let html = '';
+  for (const item of items) {
+    const pct = Math.abs(item.value) / maxVal * 100;
+    html += `<div class="waterfall-bar">
+      <div class="waterfall-label">${item.label}</div>
+      <div class="waterfall-track"><div class="waterfall-fill" style="width:${Math.min(pct, 100)}%;background:${item.color};"></div></div>
+      <div class="waterfall-val" style="color:${item.color}">${fmt(item.value)}</div>
+    </div>`;
+  }
+  document.getElementById('waterfall').innerHTML = html;
+}
+
+// ── Scenario Table ──
+function renderScenarioTable() {
+  const m = data.months[selectedMonth]; if (!m) return;
+  const c = calc(m);
+  const fixedExp = c.totalExp;
+  const revLevels = [60000, 80000, 110000, 130000, 150000];
+  const cogsLevels = [86, 75, 70, 65, 60, 55];
+  let html = '<table class="data-table"><thead><tr><th>Rev \\ COGS%</th>';
+  for (const cg of cogsLevels) html += `<th class="num">${cg}%</th>`;
+  html += '</tr></thead><tbody>';
+  for (const rev of revLevels) {
+    html += `<tr><td><strong>${fmt(rev)}</strong></td>`;
+    for (const cg of cogsLevels) {
+      const net = rev * (1 - cg / 100) - fixedExp;
+      html += `<td class="num ${net < 0 ? 'negative' : ''}">${fmt(net)}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  html += `<p style="font-size:12px;color:var(--muted);margin-top:8px;">Based on ${selectedMonth} fixed expenses of ${fmt(fixedExp)}/month</p>`;
+  document.getElementById('scenarioTable').innerHTML = html;
+}
+
+// ── P&L Table ──
+function renderPLTable() {
+  const orderedMonths = MONTHS.filter(m => data.months[m]);
+  if (orderedMonths.length === 0) return;
+  const colCount = orderedMonths.length + (orderedMonths.length > 1 ? 2 : 1); // label + months + optional YTD
+
+  let html = '<thead><tr><th>Line Item</th>';
+  for (const mo of orderedMonths) html += `<th class="num">${mo}</th>`;
+  if (orderedMonths.length > 1) html += '<th class="num">YTD</th>';
+  html += '</tr></thead><tbody>';
+
+  function row(label, getter, cls = '') {
+    html += `<tr class="${cls}"><td>${label}</td>`;
+    let ytd = 0;
+    for (const mo of orderedMonths) {
+      const val = getter(data.months[mo], calc(data.months[mo]));
+      ytd += val;
+      html += `<td class="num ${val < 0 ? 'negative' : ''}">${fmt(val)}</td>`;
+    }
+    if (orderedMonths.length > 1) html += `<td class="num ${ytd < 0 ? 'negative' : ''}">${fmt(ytd)}</td>`;
+    html += '</tr>';
+  }
+
+  function sectionHeader(label) {
+    html += `<tr><td style="font-weight:600;padding-top:12px;">${label}</td>`;
+    for (let i = 1; i < colCount; i++) html += '<td></td>';
+    html += '</tr>';
+  }
+
+  row('Revenue', m => m.revenue);
+  sectionHeader('Cost of Goods Sold');
+  for (const [key, label] of cogsFields) row('&nbsp;&nbsp;' + label, m => m.cogs[key]);
+  row('Total COGS', (m, c) => c.totalCOGS, 'subtotal');
+  row('GROSS PROFIT', (m, c) => c.gp, 'subtotal');
+
+  html += `<tr><td><em>COGS %</em></td>`;
+  let ytdRev = 0, ytdCOGS = 0;
+  for (const mo of orderedMonths) {
+    const m2 = data.months[mo], c2 = calc(m2);
+    ytdRev += m2.revenue; ytdCOGS += c2.totalCOGS;
+    const pct = m2.revenue > 0 ? (c2.totalCOGS / m2.revenue * 100) : 0;
+    html += `<td class="num ${pct > 75 ? 'negative' : ''}"><em>${fmtPct(pct)}</em></td>`;
+  }
+  if (orderedMonths.length > 1) {
+    const pct = ytdRev > 0 ? (ytdCOGS / ytdRev * 100) : 0;
+    html += `<td class="num"><em>${fmtPct(pct)}</em></td>`;
+  }
+  html += '</tr>';
+
+  sectionHeader('Operating Expenses');
+  for (const [key, label] of expFields) row('&nbsp;&nbsp;' + label, m => m.expenses[key]);
+  row('Total Expenses', (m, c) => c.totalExp, 'subtotal');
+  row('NET OPERATING INCOME', (m, c) => c.noi, 'total');
+  row('Other Income (net)', (m, c) => c.netOther);
+  row('NET INCOME', (m, c) => c.netIncome, 'total');
+  html += '</tbody>';
+  document.getElementById('plTable').innerHTML = html;
+}
+
+// ── CSV Export ──
+function exportCSV() {
+  const orderedMonths = MONTHS.filter(m => data.months[m]);
+  let csv = 'Line Item,' + orderedMonths.join(',') + '\n';
+  function addRow(label, getter) {
+    csv += '"' + label + '"';
+    for (const mo of orderedMonths) csv += ',' + getter(data.months[mo], calc(data.months[mo])).toFixed(2);
+    csv += '\n';
+  }
+  addRow('Revenue', m => m.revenue);
+  for (const [key, label] of cogsFields) addRow(label, m => m.cogs[key]);
+  addRow('Total COGS', (m, c) => c.totalCOGS);
+  addRow('Gross Profit', (m, c) => c.gp);
+  for (const [key, label] of expFields) addRow(label, m => m.expenses[key]);
+  addRow('Total Expenses', (m, c) => c.totalExp);
+  addRow('Net Operating Income', (m, c) => c.noi);
+  addRow('Net Income', (m, c) => c.netIncome);
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `summit-pl-${data.year}.csv`; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── PDF Export ──
+function exportPDF() {
+  // Set the print date
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  document.getElementById('printDate').textContent = dateStr;
+
+  // Update the print title with selected month context
+  const orderedMonths = MONTHS.filter(m => data.months[m]);
+  const monthRange = orderedMonths.length === 1
+    ? orderedMonths[0]
+    : `${orderedMonths[0]} - ${orderedMonths[orderedMonths.length - 1]}`;
+  document.getElementById('printTitle').textContent = `Summit Portable Buildings — P&L Report (${monthRange} ${data.year})`;
+
+  // Snapshot all Chart.js canvases to images for print
+  const chartPairs = [
+    ['revenueChart', 'revenueChartImg'],
+    ['cogsChart', 'cogsChartImg'],
+    ['cogsBreakdown', 'cogsBreakdownImg']
+  ];
+  for (const [canvasId, imgId] of chartPairs) {
+    const canvas = document.getElementById(canvasId);
+    const img = document.getElementById(imgId);
+    if (canvas && img) {
+      img.src = canvas.toDataURL('image/png', 1.0);
+    }
+  }
+
+  // Small delay to let images render, then print
+  setTimeout(() => window.print(), 200);
+}
+
+// ── Render All ──
+function renderAll() {
+  renderMonthTabs();
+  renderModeToggle();
+  renderScorecard();
+  renderDataEntry();
+  renderCharts();
+  renderWaterfall();
+  renderScenarioTable();
+  renderPLTable();
+}
+
+renderAll();
+</script>
+</body>
+</html>
